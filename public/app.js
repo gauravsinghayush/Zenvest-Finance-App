@@ -25,6 +25,7 @@ function openAuth(mode){
   const subtitles={login:'Log in to manage your finances.',register:'Start building clearer financial habits.',forgot:'Choose a new password for your account.'};
   $('#authTitle').textContent=titles[authMode];$('#authSubtitle').textContent=subtitles[authMode];
   $('#authSubmit').textContent=authMode==='login'?'Log in':authMode==='register'?'Create account':'Update password';
+  $('#authSwitchPrompt').textContent=authMode==='login'?"Don't have an account?":'Already have an account?';
   $('#switchAuth').textContent=authMode==='login'?'Create one':'Log in';
   $('#authDialog').showModal();
 }
