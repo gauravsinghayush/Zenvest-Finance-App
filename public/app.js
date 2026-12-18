@@ -3,7 +3,7 @@ const api=async(url,opt={})=>{const r=await fetch(url,{headers:{'Content-Type':'
 const money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(Number(n)||0);
 const today=()=>new Date().toISOString().slice(0,10);
 const currentMonth=()=>new Date().toISOString().slice(0,7);
-let authMode='login', authStep='details', user=null, transactions=[], budgets=[], goals=[];
+let authMode='login', user=null, transactions=[], budgets=[], goals=[];
 
 async function boot(){
   try{user=await api('/api/auth/me');showApp()}catch{showLanding()}
@@ -12,19 +12,19 @@ function showLanding(){ $('#landing').classList.remove('hidden');$('#app').class
 function showApp(){ $('#landing').classList.add('hidden');$('#app').classList.remove('hidden');$('#greeting').textContent=`Welcome back, ${user.name.split(' ')[0]}`;$('#avatar').textContent=user.name[0]?.toUpperName?.()||user.name[0].toUpperCase();navigate(location.hash.slice(1)||'dashboard')}
 
 function openAuth(mode){
-  authMode=mode==='forgot'?'forgot':mode;authStep='details';
-  $('#authForm').reset();$('#authError').textContent='';$('#demoOtpNotice').classList.add('hidden');
-  $('.auth-details').classList.remove('hidden');$('.otp-section').classList.add('hidden');
+  authMode=mode==='forgot'?'forgot':mode;
+  $('#authForm').reset();$('#authError').textContent='';
+  $('.auth-details').classList.remove('hidden');
   $('.name-field').classList.toggle('hidden',authMode==='login'||authMode==='forgot');
   $('.confirm-field').classList.toggle('hidden',authMode!=='register');
   $('.password-field').classList.toggle('hidden',authMode==='forgot');
-  $('.reset-password-field').classList.add('hidden');
+  $('.reset-password-field').classList.toggle('hidden',authMode!=='forgot');
   $('#forgotPassword').classList.toggle('hidden',authMode!== 'login');
   $('.switch').classList.toggle('hidden',authMode==='forgot');
   const titles={login:'Welcome back',register:'Create your account',forgot:'Reset your password'};
-  const subtitles={login:'Log in to manage your finances.',register:'Start building clearer financial habits.',forgot:'We will verify your email before resetting access.'};
+  const subtitles={login:'Log in to manage your finances.',register:'Start building clearer financial habits.',forgot:'Choose a new password for your account.'};
   $('#authTitle').textContent=titles[authMode];$('#authSubtitle').textContent=subtitles[authMode];
-  $('#authSubmit').textContent=authMode==='login'?'Log in':authMode==='register'?'Send verification OTP':'Send reset OTP';
+  $('#authSubmit').textContent=authMode==='login'?'Log in':authMode==='register'?'Create account':'Update password';
   $('#switchAuth').textContent=authMode==='login'?'Create one':'Log in';
   $('#authDialog').showModal();
 }
@@ -36,32 +36,20 @@ $('#authForm').onsubmit=async e=>{
   e.preventDefault();
   const fd=new FormData(e.currentTarget);
   try{
-    if(authStep==='otp'){
-      const email=fd.get('email'),code=fd.get('otp');
-      if(authMode==='register'){
-        user=await api('/api/auth/register/verify',{method:'POST',body:JSON.stringify({email,code})});
-        $('#authDialog').close();showApp();return;
-      }
-      if(!fd.get('newPassword')||fd.get('newPassword').length<6)throw new Error('New password must be at least 6 characters');
-      await api('/api/auth/forgot/reset',{method:'POST',body:JSON.stringify({email,code,password:fd.get('newPassword')})});
-      authStep='details';openAuth('login');$('#authError').textContent='Password updated. Please log in.';return;
-    }
     const email=fd.get('email');
     if(authMode==='login'){
       user=await api('/api/auth/login',{method:'POST',body:JSON.stringify({email,password:fd.get('password')})});$('#authDialog').close();showApp();return;
     }
     if(authMode==='register'){
       if(fd.get('password')!==fd.get('confirmPassword'))throw new Error('Passwords do not match');
-      const result=await api('/api/auth/register',{method:'POST',body:JSON.stringify({name:fd.get('name'),email,password:fd.get('password')})});
-      authStep='otp';$('.auth-details').classList.add('hidden');$('.otp-section').classList.remove('hidden');$('.reset-password-field').classList.add('hidden');
-      $('#authTitle').textContent='Verify your email';$('#authSubtitle').textContent=`Enter the 6-digit code sent to ${email}.`;$('#authSubmit').textContent='Verify & create account';
-      if(result.demoOtp){$('#demoOtpNotice').textContent=`Demo OTP: ${result.demoOtp}`;$('#demoOtpNotice').classList.remove('hidden')}
-      return;
+      user=await api('/api/auth/register',{method:'POST',body:JSON.stringify({name:fd.get('name'),email,password:fd.get('password')})});
+      $('#authDialog').close();showApp();return;
     }
-    const result=await api('/api/auth/forgot/request',{method:'POST',body:JSON.stringify({email})});
-    authStep='otp';$('.auth-details').classList.add('hidden');$('.otp-section').classList.remove('hidden');$('.reset-password-field').classList.remove('hidden');
-    $('#authTitle').textContent='Verify reset request';$('#authSubtitle').textContent=`Enter the code for ${email}, then choose a new password.`;$('#authSubmit').textContent='Update password';
-    if(result.demoOtp){$('#demoOtpNotice').textContent=`Demo OTP: ${result.demoOtp}`;$('#demoOtpNotice').classList.remove('hidden')}
+    if(!fd.get('newPassword')||fd.get('newPassword').length<6)throw new Error('New password must be at least 6 characters');
+    await api('/api/auth/forgot/reset',{method:'POST',body:JSON.stringify({email,password:fd.get('newPassword')})});
+    openAuth('login');
+    $('#authError').textContent='Password updated. Please log in.';
+    return;
   }catch(err){$('#authError').textContent=err.message}
 };
 $('#logout').onclick=async()=>{await api('/api/auth/logout',{method:'POST',body:'{}'});user=null;showLanding();location.hash=''};

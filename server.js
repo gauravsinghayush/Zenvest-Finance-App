@@ -59,16 +59,7 @@ CREATE TABLE IF NOT EXISTS goals (
   created_at TEXT DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 );
-CREATE TABLE IF NOT EXISTS otp_verifications (
-  email TEXT NOT NULL,
-  purpose TEXT NOT NULL,
-  payload TEXT NOT NULL,
-  code_hash TEXT NOT NULL,
-  expires_at INTEGER NOT NULL,
-  attempts INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY(email,purpose)
-);
+DROP TABLE IF EXISTS otp_verifications;
 `);
 
 app.use(express.json());
@@ -97,77 +88,23 @@ function clearSession(req, res) {
   res.setHeader('Set-Cookie', `zenvest_session=; HttpOnly; Path=/; SameSite=Lax${isProduction ? '; Secure' : ''}; Max-Age=0`);
 }
 function monthOf(date) { return (date || '').slice(0,7); }
-function otpHash(code){return crypto.createHash('sha256').update(String(code)).digest('hex')}
-function createOtp(email,purpose,payload){
-  const code=String(crypto.randomInt(100000,1000000));
-  db.prepare('INSERT INTO otp_verifications(email,purpose,payload,code_hash,expires_at,attempts) VALUES(?,?,?,?,?,0) ON CONFLICT(email,purpose) DO UPDATE SET payload=excluded.payload,code_hash=excluded.code_hash,expires_at=excluded.expires_at,attempts=0,created_at=CURRENT_TIMESTAMP').run(email,purpose,JSON.stringify(payload),otpHash(code),Date.now()+10*60*1000);
-  return code;
-}
-function demoOtpEnabled() {
-  return !isProduction && process.env.DEMO_OTP !== 'false';
-}
-function productionOtpUnavailable(res) {
-  if (!isProduction) return false;
-  const providerConfigured = process.env.EMAIL_PROVIDER || process.env.RESEND_API_KEY ||
-    process.env.SENDGRID_API_KEY || process.env.SMTP_HOST;
-  res.status(503).json(providerConfigured
-    ? { error: 'Email delivery unavailable', message: 'An email provider is configured, but OTP delivery is not implemented.' }
-    : { error: 'Email provider required', message: 'Production OTP delivery is not configured. Configure and implement an email provider before enabling OTP.' });
-  return true;
-}
-function verifyOtp(email,purpose,code){
-  const row=db.prepare('SELECT * FROM otp_verifications WHERE email=? AND purpose=?').get(email,purpose);
-  if(!row)return {ok:false,error:'Request an OTP first'};
-  if(row.expires_at<Date.now())return {ok:false,error:'OTP has expired'};
-  if(row.attempts>=5)return {ok:false,error:'Too many attempts'};
-  if(row.code_hash!==otpHash(code)){
-    db.prepare('UPDATE otp_verifications SET attempts=attempts+1 WHERE email=? AND purpose=?').run(email,purpose);
-    return {ok:false,error:'Invalid OTP'};
-  }
-  return {ok:true,row};
-}
 
 app.post('/api/auth/register', (req,res) => {
   const {name,email,password} = req.body;
+  const normalized=(email||'').trim().toLowerCase();
   if (!name || !email || !password || password.length < 6) return res.status(400).json({error:'Name, valid email and a password of at least 6 characters are required'});
-  if (db.prepare('SELECT id FROM users WHERE email=?').get(email.trim().toLowerCase())) return res.status(409).json({error:'Email already registered'});
-  if (productionOtpUnavailable(res)) return;
-  const normalized=email.trim().toLowerCase();
-  const code=createOtp(normalized,'register',{name:name.trim(),passwordHash:bcrypt.hashSync(password,12)});
-  const response={requiresOtp:true,message:'Demo OTP generated.'};
-  if (demoOtpEnabled()) response.demoOtp=code;
-  res.json(response);
-});
-app.post('/api/auth/register/verify',(req,res)=>{
-  const email=(req.body.email||'').trim().toLowerCase();
-  const checked=verifyOtp(email,'register',req.body.code);
-  if(!checked.ok)return res.status(400).json({error:checked.error});
-  const payload=JSON.parse(checked.row.payload);
-  if(db.prepare('SELECT id FROM users WHERE email=?').get(email))return res.status(409).json({error:'Email already registered'});
-  const result=db.prepare('INSERT INTO users(name,email,password_hash) VALUES(?,?,?)').run(payload.name,email,payload.passwordHash);
-  db.prepare('DELETE FROM otp_verifications WHERE email=? AND purpose=?').run(email,'register');
+  if (db.prepare('SELECT id FROM users WHERE email=?').get(normalized)) return res.status(409).json({error:'Email already registered'});
+  const result=db.prepare('INSERT INTO users(name,email,password_hash) VALUES(?,?,?)').run(name.trim(),normalized,bcrypt.hashSync(password,12));
   setSession(res,result.lastInsertRowid);
-  res.json({id:result.lastInsertRowid,name:payload.name,email});
-});
-app.post('/api/auth/forgot/request',(req,res)=>{
-  const email=(req.body.email||'').trim().toLowerCase();
-  const user=db.prepare('SELECT id FROM users WHERE email=?').get(email);
-  if(!user)return res.status(404).json({error:'No account found for that email'});
-  if (productionOtpUnavailable(res)) return;
-  const code=createOtp(email,'reset',{});
-  const response={requiresOtp:true,message:'Demo OTP generated.'};
-  if (demoOtpEnabled()) response.demoOtp=code;
-  res.json(response);
+  res.json({id:result.lastInsertRowid,name:name.trim(),email:normalized});
 });
 app.post('/api/auth/forgot/reset',(req,res)=>{
   const email=(req.body.email||'').trim().toLowerCase();
-  const checked=verifyOtp(email,'reset',req.body.code);
-  if(!checked.ok)return res.status(400).json({error:checked.error});
-  if(!req.body.password||req.body.password.length<6)return res.status(400).json({error:'Password must be at least 6 characters'});
+  const password=req.body.password;
+  if(!password||password.length<6)return res.status(400).json({error:'Password must be at least 6 characters'});
   const user=db.prepare('SELECT id FROM users WHERE email=?').get(email);
   if(!user)return res.status(404).json({error:'Account not found'});
-  db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(bcrypt.hashSync(req.body.password,12),user.id);
-  db.prepare('DELETE FROM otp_verifications WHERE email=? AND purpose=?').run(email,'reset');
+  db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(bcrypt.hashSync(password,12),user.id);
   res.json({ok:true,message:'Password updated'});
 });
 app.post('/api/auth/login', (req,res) => {

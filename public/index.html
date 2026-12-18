@@ -125,12 +125,8 @@
         <label>Email address<input name="email" type="email" required autocomplete="email"></label>
         <label class="password-field">Password<input name="password" type="password" minlength="6" autocomplete="current-password"></label>
         <label class="confirm-field hidden">Confirm password<input name="confirmPassword" type="password" minlength="6"></label>
-        <button type="button" id="forgotPassword" class="forgot-link">Forgot password?</button>
-      </div>
-      <div class="otp-section hidden">
-        <label>Verification OTP<input name="otp" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="Enter 6-digit OTP"></label>
         <label class="reset-password-field hidden">New password<input name="newPassword" type="password" minlength="6"></label>
-        <div class="demo-otp hidden" id="demoOtpNotice"></div>
+        <button type="button" id="forgotPassword" class="forgot-link">Forgot password?</button>
       </div>
       <p id="authError" class="error"></p>
       <button class="btn primary full" id="authSubmit">Log in</button>

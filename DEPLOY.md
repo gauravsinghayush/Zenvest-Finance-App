@@ -3,7 +3,7 @@
 1. Push this repository to your Git provider.
 2. In Render, create a Blueprint from the repository (or create the web service manually from `render.yaml`).
 3. Deploy. The Blueprint runs `npm install` and `npm start`, sets `NODE_ENV=production`, and mounts a persistent disk at `/var/data`.
-4. Before using OTP in production, configure and implement an email provider; ZENVEST intentionally does not expose demo OTPs or create usable OTPs without working delivery.
+4. No email provider or OTP configuration is required. ZENVEST uses direct email/password registration and login.
 
 The Blueprint sets `ZENVEST_DB_PATH=/var/data/zenvest.db`. SQLite and WAL data must remain on the mounted disk; Render's filesystem outside the disk may be ephemeral and is not suitable for durable database storage. Moving/replacing the disk or mount point can make the database unavailable or appear to reset data.
 
@@ -21,6 +21,6 @@ git push -u origin main
 
 In Render: **New > Blueprint**, connect the GitHub repository, and select `render.yaml`. A persistent disk may require the applicable paid Render plan.
 
-## Important production limitation
+## Authentication
 
-ZENVEST is deployable, but OTP signup/password reset is intentionally unavailable in production until working email delivery is implemented and configured. The local/demo OTP flow remains available outside production. Do not add `DEMO_OTP=true` for a public deployment.
+ZENVEST uses direct email/password authentication and does not require OTP or email delivery configuration.
