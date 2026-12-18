@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: zenvest
+    runtime: node
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ZENVEST_DB_PATH
+        value: /var/data/zenvest.db
+    disk:
+      name: zenvest-data
+      mountPath: /var/data
+      sizeGB: 1

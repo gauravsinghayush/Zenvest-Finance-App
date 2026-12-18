@@ -1,0 +1,9 @@
+node_modules/
+
+*.db
+*.db-wal
+*.db-shm
+
+cookies.txt
+.env
+.env.*
